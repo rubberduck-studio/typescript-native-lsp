@@ -93,7 +93,7 @@ test('TYPESCRIPT_NATIVE_LSP_GLOBAL_ROOTS finds a TypeScript 7 installed in a dir
 	const roots = [path.join(os.tmpdir(), 'typescript-native-lsp-missing-root'), packageDirectory('typescript', { 'typescript/package.json': JSON.stringify({ name: 'typescript', version: '7.0.2' }), 'typescript/lib/tsc.js': '' })];
 	try {
 		const plan = resolveWithGlobalRoots(project, roots);
-		assert.ok(plan.reason.startsWith(`TypeScript 7.0.2 via the global npm root at ${path.join(roots[1] ?? '', 'typescript')}`), plan.reason);
+		assert.ok(plan.reason.startsWith(`TypeScript 7.0.2 via a global install at ${path.join(roots[1] ?? '', 'typescript')}`), plan.reason);
 	} finally {
 		fs.rmSync(project, { recursive: true, force: true });
 		fs.rmSync(path.dirname(path.dirname(roots[1] ?? '')), { recursive: true, force: true });

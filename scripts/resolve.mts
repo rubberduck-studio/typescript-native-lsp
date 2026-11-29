@@ -369,7 +369,7 @@ function findGlobalTypescript({ globalRoots }: Context): FoundTypescript | null 
 		const dir = path.join(root, 'typescript');
 		const pkg = readPackage(dir);
 		if (null !== pkg && 'typescript' === pkg.name && majorOf(pkg.version) >= 7) {
-			return { dir, pkg, via: 'the global npm root' };
+			return { dir, pkg, via: 'a global install' };
 		}
 	}
 	return null;

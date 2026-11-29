@@ -225,7 +225,7 @@ test('a global TypeScript 7 under a global npm root is used when the project has
 	writeFakeTypescript(path.join(globalRoot, 'typescript'), '7.0.2');
 	const plan = resolveServer({ projectDir: path.join(root, 'project'), env: { PATH: '' }, globalRoots: [globalRoot] });
 	assert.equal(plan.args[0], path.join(globalRoot, 'typescript', 'lib', 'tsc.js'));
-	assert.match(plan.reason, /global npm root/);
+	assert.match(plan.reason, /via a global install/);
 });
 
 test('a global typescript-language-server under a global npm root serves TypeScript 6 projects', () => {
