@@ -39,6 +39,12 @@
       "description": "Ask TypeScript 7's server for a file's errors after each edit and pass them to Claude, which only listens for pushed errors. Turn off only to rule it out when troubleshooting.",
       "default": true
     },
+    "file_watching": {
+      "type": "boolean",
+      "title": "Notice files changed outside Claude Code (Linux, TypeScript 7.1)",
+      "description": "On Linux, where TypeScript does not watch files itself, have the server check the files it has read before a request, so shell commands, git and codegen do not leave stale types and errors behind. Needs TypeScript 7.1 or newer. Has no effect on macOS and Windows. Turn off only to rule it out when troubleshooting.",
+      "default": true
+    },
     "content_mappers": {
       "type": "boolean",
       "title": "Run content mappers (TypeScript 7.1)",

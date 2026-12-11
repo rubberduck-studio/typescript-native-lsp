@@ -75,10 +75,11 @@ Plugin options apply to every project. Change them in `/config`, with `/plugin c
 | --- | --- | --- |
 | `idle_shutdown_seconds` | `600` | Stops the server after this many seconds without activity and starts it again when Claude next needs it. `0` keeps it running for the whole session. |
 | `document_sync` | on | Keeps the files Claude has open in line with disk. |
+| `file_watching` | on | On Linux, has TypeScript 7.1 or newer notice files that changed on disk and that Claude has not opened. No effect on macOS and Windows. |
 | `diagnostics_bridge` | on | Reports type errors after edits on TypeScript 7. |
 | `content_mappers` | on | Lets TypeScript 7.1 and tsrs run the content mappers a project's `tsconfig.json` declares. |
 
-`document_sync` and `diagnostics_bridge` are workarounds you should only need to turn off to rule them out while troubleshooting.
+`document_sync`, `diagnostics_bridge` and `file_watching` are workarounds you should only need to turn off to rule them out while troubleshooting.
 
 ### Environment variables
 
@@ -105,6 +106,8 @@ Claude Code only listens for type errors a server pushes, and TypeScript 7's nat
 ### Files changed outside Claude Code
 
 Claude Code tells the server only about files its own Edit and Write tools touch, and never closes one, so changes made by shell commands, git, formatters or codegen stay invisible for the rest of the session. This affects every LSP plugin ([anthropics/claude-code#76870](https://github.com/anthropics/claude-code/issues/76870)). Before every request the proxy compares each open document with its file and sends the server what changed. → [Details](docs/how-it-works.md#document-sync)
+
+Files Claude never opened, such as a module another file imports, are the server's own business. TypeScript 7's server watches them itself on macOS and Windows but not on Linux, so there the proxy asks it to check its files before a request (TypeScript 7.1 or newer). → [Details](docs/how-it-works.md#file-watching-on-linux)
 
 ### Idle shutdown
 
@@ -141,7 +144,7 @@ Inside Claude Code, `/plugin` shows start failures in its Errors tab, and `claud
 - **Diagnostics arrive one tool call late, and only for files Claude edits.** Claude Code does not wait for a language server's diagnostics after an edit; it attaches whatever arrived by the next tool call, and drops diagnostics for a file that the very next call edits again. It also opens a file with the server only when it edits it, so an edit that breaks a different file goes unnoticed until a full typecheck. Both are client behaviour, identical for every LSP plugin ([anthropics/claude-code#93321](https://github.com/anthropics/claude-code/issues/93321)).
 - **Windows is covered by CI, with little real-session experience.** The launcher is written for it (no `.cmd` spawning, npm shim parsing, no `execve`) and CI runs the test suite against both servers on Windows. Reports from interactive Claude Code sessions on Windows are welcome.
 - **Monorepos with built package outputs.** When packages import each other through built declaration files (`dist/*.d.ts`), references from consuming packages resolve to the declaration files, not the source, so find-references on a source symbol will not list them. Any TypeScript server behaves this way. Claude Code additionally drops results in gitignored paths.
-- **Linux file watching for files Claude has not opened.** Files Claude has opened are kept in sync with disk on every platform. Other files are the server's own business: the native server watches them only on macOS and Windows, so on Linux a file TypeScript 7 loaded as a dependency and that later changed outside Claude Code is not picked up until Claude opens it. tsrs does not watch them on Windows either yet.
+- **File changes the server is not told about.** Files Claude has opened are kept in sync with disk on every platform. For other files, TypeScript 7's server watches by itself on macOS and Windows; on Linux the proxy has it check its files before a request, which needs TypeScript 7.1 or newer and has gaps of its own, such as newly created files and a changed `tsconfig.json` (see [File watching on Linux](docs/how-it-works.md#file-watching-on-linux)). On Linux with TypeScript 7.0, a changed file is seen only once Claude opens it. tsrs does not watch on Windows yet, and nothing fills in for it there.
 
 ## Development
 

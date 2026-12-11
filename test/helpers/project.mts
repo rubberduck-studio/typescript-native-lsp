@@ -23,6 +23,18 @@ export function missingFixture(engine: string): false | string {
 	return false === fs.existsSync(path.join(fixtures, engine, 'node_modules')) && 'run npm run fixtures';
 }
 
+/** The version of TypeScript a fixture installed, or of the TypeScript its tsrs ports; empty when the fixture is not installed. */
+export function fixtureVersion(engine: string): string {
+	const pkg = path.join(fixtures, engine, 'node_modules', 'tsrs' === engine ? 'tsrs' : 'typescript', 'package.json');
+	return fs.existsSync(pkg) ? JSON.parse(fs.readFileSync(pkg, 'utf8')).version : '';
+}
+
+/** Whether a version is at least the given major and minor. */
+export function isAtLeast(version: string, major: number, minor: number): boolean {
+	const [actualMajor = 0, actualMinor = 0] = version.split('.').map(Number);
+	return actualMajor > major || (major === actualMajor && actualMinor >= minor);
+}
+
 /**
  * A throwaway strict TypeScript project under the OS temp directory, borrowing a
  * fixture's node_modules, so a test can change its files freely. Files are

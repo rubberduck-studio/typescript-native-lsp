@@ -5,7 +5,8 @@
  * By default the launcher stays in the middle as a proxy (see proxy.mts) that
  * stops the server when idle and starts it again on demand, and runs the
  * features that work around gaps in Claude Code's LSP client: document sync for
- * every server and the diagnostics bridge for the native server. For the native
+ * every server, and for the native server the diagnostics bridge and, where it
+ * does not watch files itself, file watching. For the native
  * server it also allows the content mappers a tsconfig.json declares, which
  * takes a boolean in its initialize. When none of these is on, on POSIX it
  * replaces itself with the server (execve), so Claude Code talks to the server
@@ -17,7 +18,8 @@
  * which .lsp.json hands to the launcher as environment variables:
  * TYPESCRIPT_NATIVE_LSP_IDLE_SECONDS (idle_shutdown_seconds, default 600, 0 turns
  * it off), TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC (document_sync) and
- * TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS (diagnostics_bridge) and
+ * TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS (diagnostics_bridge),
+ * TYPESCRIPT_NATIVE_LSP_FILE_WATCHING (file_watching) and
  * TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS (content_mappers), the switches taking
  * true or false (or 1 or 0), on by default. A value the launcher does not
  * recognise leaves a workaround on but content mappers off, since they run
@@ -33,7 +35,7 @@ import { resolveServer, ResolveError, type Plan } from './resolve.mts';
 import type { FeatureFactory } from './proxy.mts';
 import { exitStatus, terminate } from './server.mts';
 
-type FeatureName = 'content-mappers' | 'document-sync' | 'diagnostics-bridge';
+type FeatureName = 'content-mappers' | 'file-watching' | 'document-sync' | 'diagnostics-bridge';
 
 const DEFAULT_IDLE_SECONDS = 600;
 const SIGNALS: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
@@ -42,6 +44,7 @@ const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const resolveOnly = process.argv.includes('--resolve');
 const syncDocuments = readSwitch('TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC');
 const bridgeDiagnostics = readSwitch('TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS');
+const watchFiles = readSwitch('TYPESCRIPT_NATIVE_LSP_FILE_WATCHING');
 const allowContentMappers = readSwitch('TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS', 'off');
 const globalRoots = process.env.TYPESCRIPT_NATIVE_LSP_GLOBAL_ROOTS?.split(path.delimiter).filter(Boolean);
 const idleSeconds = readIdleSeconds(process.env.TYPESCRIPT_NATIVE_LSP_IDLE_SECONDS);
@@ -50,6 +53,16 @@ const plan = resolvePlan();
 const features: FeatureName[] = [];
 if (plan.native && allowContentMappers) {
 	features.push('content-mappers');
+}
+// TypeScript's own server watches files itself on macOS and Windows, and nowhere else.
+if (plan.native && watchFiles && 'darwin' !== process.platform && 'win32' !== process.platform) {
+	// A server found without its package has no known version; asking one that is too old is harmless.
+	const version = plan.typescript?.version ?? plan.tsrs?.version;
+	if (undefined === version || rereadsCreatedDirectories(version)) {
+		features.push('file-watching');
+	} else {
+		log(`file watching needs TypeScript 7.1 or newer, not ${version}: files changed outside Claude Code are noticed only once Claude opens them`);
+	}
 }
 if (syncDocuments) {
 	features.push('document-sync');
@@ -124,11 +137,20 @@ function readSwitch(name: string, unrecognised: 'on' | 'off' = 'on'): boolean {
 	return 'on' === unrecognised;
 }
 
+/** Whether a server of this version reads its files again when told a directory was created: TypeScript from the 7.1 release candidate on, and the tsrs releases that port it. Older ones, the 7.1 beta and its nightlies among them, ignore the event. */
+function rereadsCreatedDirectories(version: string): boolean {
+	const [major = 0, minor = 0] = version.split('.').map(Number);
+	return major > 7 || (7 === major && minor >= 1 && false === /^7\.1\.0-(?:beta|dev)/.test(version));
+}
+
 /** Loads the requested features in the order the proxy needs: the diagnostics bridge sees the client's original messages before document sync renumbers them. */
 async function loadFeatures(names: FeatureName[]): Promise<FeatureFactory[]> {
 	const factories: FeatureFactory[] = [];
 	if (names.includes('content-mappers')) {
 		factories.push((await import('./content-mappers.mts')).contentMappers);
+	}
+	if (names.includes('file-watching')) {
+		factories.push((await import('./file-watching.mts')).fileWatching);
 	}
 	if (names.includes('diagnostics-bridge')) {
 		factories.push((await import('./diagnostics-bridge.mts')).diagnosticsBridge);

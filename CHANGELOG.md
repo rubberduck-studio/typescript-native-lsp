@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On Linux with TypeScript 7.1 or newer, files changed outside Claude Code are now picked up even when Claude never opened them (#10). TypeScript's server and tsrs do not watch files there, so a module changed by a shell command, git or codegen kept its old content for every file importing it, and diagnostics reported errors `tsc` did not. The proxy now has the server check its files before a request. The new `file_watching` option turns it off; see [File watching on Linux](docs/how-it-works.md#file-watching-on-linux).
+
 ## 2.2.0
 
 - TypeScript 7.1's server and tsrs now run the content mappers a project's `tsconfig.json` declares, such as one that types CSS modules, as VS Code does in trusted workspaces (#5). The new `content_mappers` option turns this off; see [Content mappers](README.md#content-mappers). With idle shutdown and both workarounds off, the launcher now stays in front of TypeScript 7 as a proxy until `content_mappers` is off too.

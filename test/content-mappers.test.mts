@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startSession, uriOf, type Session } from './helpers/lsp-session.mts';
-import { engineEnv, fakeServerProject, missingFixture } from './helpers/project.mts';
+import { engineEnv, fakeServerProject, fixtureVersion, isAtLeast, missingFixture } from './helpers/project.mts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OFF = { TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS: 'false' };
@@ -59,18 +59,6 @@ test('with the option off, initializationOptions reach the server unchanged', as
 	}
 });
 
-/** The version of TypeScript (or of the TypeScript that tsrs ports) a fixture installed. */
-function fixtureVersion(engine: string): string {
-	const pkg = path.join(here, 'fixtures', engine, 'node_modules', 'tsrs' === engine ? 'tsrs' : 'typescript', 'package.json');
-	return fs.existsSync(pkg) ? JSON.parse(fs.readFileSync(pkg, 'utf8')).version : '';
-}
-
-/** Whether a version is TypeScript 7.1 or newer, the first with content mappers. */
-function hasContentMappers(version: string): boolean {
-	const [major = 0, minor = 0] = version.split('.').map(Number);
-	return major > 7 || (7 === major && minor >= 1);
-}
-
 /**
  * A project whose tsconfig.json maps `.greeting` files with test/helpers/content-mapper.mjs,
  * installed in the project's own node_modules: TypeScript loads a mapper only from inside
@@ -98,7 +86,7 @@ function mapperProject(engine: string): { project: string; file: string } {
 }
 
 for (const engine of ['ts7', 'tsrs']) {
-	const skip = missingFixture(engine) || (false === hasContentMappers(fixtureVersion(engine)) && `content mappers need TypeScript 7.1; the ${engine} fixture has ${fixtureVersion(engine)}`);
+	const skip = missingFixture(engine) || (false === isAtLeast(fixtureVersion(engine), 7, 1) && `content mappers need TypeScript 7.1; the ${engine} fixture has ${fixtureVersion(engine)}`);
 
 	test(`${engine}: the server runs the project's content mappers unless the option is off`, { skip }, async () => {
 		const { project, file } = mapperProject(engine);

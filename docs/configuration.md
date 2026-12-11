@@ -24,10 +24,11 @@ Plugin options apply to every project. Change them in `/config`, with `/plugin c
 | --- | --- | --- |
 | `idle_shutdown_seconds` | `600` | Stops the server after this many seconds without activity and starts it again when Claude next needs it (see [Idle shutdown](how-it-works.md#idle-shutdown)). `0` keeps it running for the whole session. |
 | `document_sync` | on | Keeps the files Claude has open in line with disk (see [Document sync](how-it-works.md#document-sync)). |
+| `file_watching` | on | On Linux, has TypeScript 7.1 or newer notice files that changed on disk and that Claude has not opened (see [File watching on Linux](how-it-works.md#file-watching-on-linux)). No effect on macOS and Windows, where the server watches files itself. |
 | `diagnostics_bridge` | on | Reports type errors after edits on TypeScript 7 (see [Diagnostics bridge](how-it-works.md#diagnostics-bridge)). |
 | `content_mappers` | on | Lets TypeScript 7.1 and tsrs run the content mappers a project's `tsconfig.json` declares (see [Content mappers](#content-mappers)). |
 
-`document_sync` and `diagnostics_bridge` are workarounds you should only need to turn off to rule them out while troubleshooting. The switches accept true/false, 1/0, yes/no and on/off. A value the launcher does not recognise leaves a workaround on, but turns content mappers off, since they run code.
+`document_sync`, `diagnostics_bridge` and `file_watching` are workarounds you should only need to turn off to rule them out while troubleshooting. The switches accept true/false, 1/0, yes/no and on/off. A value the launcher does not recognise leaves a workaround on, but turns content mappers off, since they run code.
 
 ## Environment variables
 

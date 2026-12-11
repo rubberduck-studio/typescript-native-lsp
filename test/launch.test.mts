@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { InitializeResult } from 'vscode-languageserver-protocol';
 import { startSession, hoverText } from './helpers/lsp-session.mts';
-import { engineEnv } from './helpers/project.mts';
+import { engineEnv, fixtureVersion, isAtLeast } from './helpers/project.mts';
 
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -178,17 +178,22 @@ test('a Node that cannot strip types gets an explanation on stderr instead of a 
 	assert.doesNotMatch(result.stderr, /SyntaxError/);
 });
 
+/** File watching runs where TypeScript's own server does not watch files itself, from TypeScript 7.1 on. */
+const watching = 'darwin' === process.platform || 'win32' === process.platform || false === isAtLeast(fixtureVersion('ts7'), 7, 1) ? [] : ['file-watching'];
+
 for (const [name, env, expected] of [
-	['ts7', {}, ['content-mappers', 'document-sync', 'diagnostics-bridge']],
+	['ts7', {}, ['content-mappers', ...watching, 'document-sync', 'diagnostics-bridge']],
 	['ts6', {}, ['document-sync']],
-	['ts7', { TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: '0' }, ['content-mappers', 'document-sync']],
-	['ts7', { TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: 'false' }, ['content-mappers', 'document-sync']],
-	['ts7', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: '0' }, ['content-mappers', 'diagnostics-bridge']],
-	['ts7', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: 'false', TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: 'true' }, ['content-mappers', 'diagnostics-bridge']],
-	['ts7', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: 'off', TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: 'Yes' }, ['content-mappers', 'diagnostics-bridge']],
-	['ts7', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: 'nope' }, ['content-mappers', 'document-sync', 'diagnostics-bridge']],
-	['ts7', { TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS: 'false' }, ['document-sync', 'diagnostics-bridge']],
-	['ts7', { TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS: 'nope' }, ['document-sync', 'diagnostics-bridge']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: '0' }, ['content-mappers', ...watching, 'document-sync']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: 'false' }, ['content-mappers', ...watching, 'document-sync']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: '0' }, ['content-mappers', ...watching, 'diagnostics-bridge']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_FILE_WATCHING: 'false' }, ['content-mappers', 'document-sync', 'diagnostics-bridge']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_FILE_WATCHING: 'nope' }, ['content-mappers', ...watching, 'document-sync', 'diagnostics-bridge']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: 'false', TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: 'true' }, ['content-mappers', ...watching, 'diagnostics-bridge']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: 'off', TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: 'Yes' }, ['content-mappers', ...watching, 'diagnostics-bridge']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: 'nope' }, ['content-mappers', ...watching, 'document-sync', 'diagnostics-bridge']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS: 'false' }, [...watching, 'document-sync', 'diagnostics-bridge']],
+	['ts7', { TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS: 'nope' }, [...watching, 'document-sync', 'diagnostics-bridge']],
 	['ts6', { TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: '0' }, []],
 ] satisfies Array<[string, NodeJS.ProcessEnv, string[]]>) {
 	test(`${name} with ${JSON.stringify(env)} runs the proxy features ${JSON.stringify(expected)}`, { skip: false === installed(name) && 'run npm run fixtures' }, () => {
@@ -220,6 +225,22 @@ for (const [value, expected] of [
 	});
 }
 
+test('the scripts load nothing but Node built-ins and each other at runtime, since the plugin is installed without its dependencies', () => {
+	const scripts = path.join(here, '..', 'scripts');
+	const offenders: string[] = [];
+	for (const name of fs.readdirSync(scripts)) {
+		const source = fs.readFileSync(path.join(scripts, name), 'utf8');
+		const statements = source.matchAll(/^import\s+(type\s)?(?:[^;]*?\sfrom\s+)?['"]([^'"]+)['"];/gm);
+		const calls = source.matchAll(/\b(?:import|require)\(\s*()['"]([^'"]+)['"]/g);
+		for (const [, typeOnly, specifier] of [...statements, ...calls]) {
+			if ((undefined === typeOnly || '' === typeOnly) && undefined !== specifier && false === specifier.startsWith('node:') && false === specifier.startsWith('.')) {
+				offenders.push(`${name} imports ${specifier}`);
+			}
+		}
+	}
+	assert.deepEqual(offenders, []);
+});
+
 test('every plugin option reaches the launcher through .lsp.json, with the same default on both sides', { skip: false === installed('ts7') && 'run npm run fixtures' }, () => {
 	const passed = new Map<string, string>();
 	for (const [variable, reference] of Object.entries(lspConfig.env ?? {})) {
@@ -237,17 +258,18 @@ test('every plugin option reaches the launcher through .lsp.json, with the same 
 		TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: resolved.proxyFeatures.includes('document-sync'),
 		TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: resolved.proxyFeatures.includes('diagnostics-bridge'),
 		TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS: resolved.proxyFeatures.includes('content-mappers'),
+		TYPESCRIPT_NATIVE_LSP_FILE_WATCHING: 0 === watching.length || resolved.proxyFeatures.includes('file-watching'),
 	});
 });
 
 test('with idle shutdown and every feature off, the server runs directly and still answers', { skip: false === installed('ts7') && 'run npm run fixtures' }, async () => {
 	const file = path.join(fixture('ts7'), 'error.ts');
-	const session = startSession(fixture('ts7'), { env: { TYPESCRIPT_NATIVE_LSP_IDLE_SECONDS: '0', TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: 'false', TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: 'false', TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS: 'false' } });
+	const session = startSession(fixture('ts7'), { env: { TYPESCRIPT_NATIVE_LSP_IDLE_SECONDS: '0', TYPESCRIPT_NATIVE_LSP_DOCUMENT_SYNC: 'false', TYPESCRIPT_NATIVE_LSP_DIAGNOSTICS: 'false', TYPESCRIPT_NATIVE_LSP_CONTENT_MAPPERS: 'false', TYPESCRIPT_NATIVE_LSP_FILE_WATCHING: 'false' } });
 	try {
 		await session.initialize();
 		session.openFile(file);
 		assert.notEqual(await hoverText(session, file, 0, 13), '');
-		assert.doesNotMatch(session.stderr, /idle shutdown after|document sync on|diagnostics bridge on|content mappers on/);
+		assert.doesNotMatch(session.stderr, /idle shutdown after|document sync on|diagnostics bridge on|content mappers on|file watching on/);
 		if ('win32' !== process.platform) {
 			const running = spawnSync('ps', ['-o', 'command=', '-p', String(session.child.pid)], { encoding: 'utf8' }).stdout;
 			assert.match(running, /tsc --lsp --stdio/, 'the launcher should have replaced itself with the server');

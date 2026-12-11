@@ -6,6 +6,7 @@ The plugin is a launcher that Claude Code starts as the language server. It pick
 - [Running the server](#running-the-server)
 - [Diagnostics bridge](#diagnostics-bridge)
 - [Document sync](#document-sync)
+- [File watching on Linux](#file-watching-on-linux)
 - [Idle shutdown](#idle-shutdown)
 - [Git worktrees](#git-worktrees)
 - [Network and processes](#network-and-processes)
@@ -38,6 +39,24 @@ Claude Code tells the language server only about files its own Edit and Write to
 Claude Code has no unsaved buffers, so disk is always the truth. Before every request the proxy compares each document Claude has opened with its file: a changed file is sent to the server with its current content, a deleted file is closed and its diagnostics cleared, and a file that reappears is opened again. Checking costs a file-status call per open document, well under a millisecond per request. It works the same for TypeScript 7 and TypeScript 6 and older.
 
 This is an interim measure, and it will be removed once Claude Code itself sends the new content of open files that change on disk, or closes them ([anthropics/claude-code#76870](https://github.com/anthropics/claude-code/issues/76870)). It stays on regardless of what the client advertises: since 2.1.288 Claude Code advertises file watching but never sends file-change events, and such events would not refresh open documents anyway, because servers treat an open document as the client's. When disk and server agree it sends nothing. The `document_sync` option turns it off.
+
+## File watching on Linux
+
+Document sync covers the files Claude has opened. Every other file is the server's own business: it reads a file once and needs to be told when it changes. TypeScript 7's server gets told in one of two ways. A client that supports it is asked to watch the project's files and report changes; for any other client the server watches itself, but only on macOS and Windows, where the operating system can watch a whole directory tree cheaply. Claude Code does not take watch requests, so on Linux nothing watches: a module changed by a shell command, git or codegen keeps its old content for every file that imports it, and their diagnostics report errors that `tsc` does not ([#10](https://github.com/rubberduck-studio/typescript-native-lsp/issues/10)).
+
+On Linux the proxy therefore asks the server to check for itself. Before a request, and before it passes on a file Claude opened or edited, it sends the server one file-change notification saying that the session's repository was created: the nearest directory at or above the session's that holds `.git`, or the session's own directory outside a repository. From TypeScript 7.1 on, the server answers that by reading every file it has loaded from there again and keeping what differs; it was built to follow tools that replace a directory wholesale. For a session started in one package of a monorepo that covers the packages next to it, and the dependencies in the repository's `node_modules`.
+
+What that costs, and where it stops:
+
+- **TypeScript 7.1 or newer**, from its release candidate on, or a tsrs release that ports it. On TypeScript 7.0 and the 7.1 beta the feature stays off, with a line in the log, and files changed outside Claude Code are noticed only once Claude opens them.
+- **Time.** The check is the server's and is paid by the next request. On a 750-file package of a monorepo with its dependencies, read over a slow container mount, it added about 100 ms to a request on TypeScript 7.1 and 300 ms or more on tsrs; a small project takes a few milliseconds. Messages within a fifth of a second of each other share one check.
+- **A tsconfig that includes everything from the repository's own directory**, as one without `include` does, makes the server rebuild the program on every check and compute the open file's errors again. On a large project of that shape, consider turning the option off.
+- **New files.** A file created where an import had already failed to find it is picked up only with such a tsconfig. Otherwise the import stays unresolved until Claude opens the new file.
+- **A changed `tsconfig.json`**, for example after switching branches, is not noticed.
+- **Files outside the repository** that the program uses, such as a package linked in from elsewhere, are not checked.
+- **Errors already shown.** A changed file is seen by the next answer, and by the errors reported after the next edit. An error already reported for a file Claude has open stays until that file is edited again.
+
+The `file_watching` option turns it off. It is an interim measure, to be removed once TypeScript watches files itself on Linux for clients that cannot ([microsoft/typescript-go#4288](https://github.com/microsoft/typescript-go/pull/4288) left that for later) or Claude Code watches for its servers ([anthropics/claude-code#85225](https://github.com/anthropics/claude-code/issues/85225)). It relies on behaviour of the server that is not part of the protocol; the tests pin it against tsrs on every push and against TypeScript's nightly once a week.
 
 ## Idle shutdown
 

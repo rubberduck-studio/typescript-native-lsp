@@ -6,6 +6,7 @@ import type { Writable } from 'node:stream';
 import type {
 	DidChangeConfigurationParams,
 	DidChangeTextDocumentParams,
+	DidChangeWatchedFilesParams,
 	DidCloseTextDocumentParams,
 	DidOpenTextDocumentParams,
 	DidSaveTextDocumentParams,
@@ -31,6 +32,7 @@ export interface Message {
 export interface MethodParams {
 	initialize: InitializeParams;
 	'workspace/didChangeConfiguration': DidChangeConfigurationParams;
+	'workspace/didChangeWatchedFiles': DidChangeWatchedFilesParams;
 	'textDocument/didOpen': DidOpenTextDocumentParams;
 	'textDocument/didChange': DidChangeTextDocumentParams;
 	'textDocument/didSave': DidSaveTextDocumentParams;
