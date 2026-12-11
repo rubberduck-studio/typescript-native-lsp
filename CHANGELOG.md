@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
 - On Linux with TypeScript 7.1 or newer, files changed outside Claude Code are now picked up even when Claude never opened them (#10). TypeScript's server and tsrs do not watch files there, so a module changed by a shell command, git or codegen kept its old content for every file importing it, and diagnostics reported errors `tsc` did not. The proxy now has the server check its files before a request. The new `file_watching` option turns it off; see [File watching on Linux](docs/how-it-works.md#file-watching-on-linux).
 
