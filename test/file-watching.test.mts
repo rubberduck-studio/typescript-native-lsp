@@ -96,7 +96,9 @@ test('a worktree, whose .git is a file, counts as a repository, and a session wi
 });
 
 test('a session whose directory is no local path gets no checks, and its messages still go on', () => {
-	for (const rootUri of ['untitled:session', 'file://host/share/project', 'file:///a%2Fb', null]) {
+	// A host in a file URI names a network share on Windows, which is a path there.
+	const remote = 'win32' === process.platform ? [] : ['file://host/share/project'];
+	for (const rootUri of ['untitled:session', ...remote, 'file:///a%2Fb', null]) {
 		const sent: Message[] = [];
 		const watching = fileWatching({ log() {}, trace() {}, toServer: message => sent.push(message), toClient() {}, requestId: name => name, beforeRequest() {}, on() {}, emit() {} });
 		assert.equal(watching.onClient?.({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { processId: null, rootUri, capabilities: {} } }), true, String(rootUri));
