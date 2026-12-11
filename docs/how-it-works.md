@@ -49,8 +49,8 @@ On Linux the proxy therefore asks the server to check for itself. Before a reque
 What that costs, and where it stops:
 
 - **TypeScript 7.1 or newer**, from its release candidate on, or a tsrs release that ports it. On TypeScript 7.0 and the 7.1 beta the feature stays off, with a line in the log, and files changed outside Claude Code are noticed only once Claude opens them.
-- **Time.** The check is the server's and is paid by the next request. On a 750-file package of a monorepo with its dependencies, read over a slow container mount, it added about 100 ms to a request on TypeScript 7.1 and 300 ms or more on tsrs; a small project takes a few milliseconds. Messages within a fifth of a second of each other share one check.
-- **A tsconfig that includes everything from the repository's own directory**, as one without `include` does, makes the server rebuild the program on every check and compute the open file's errors again. On a large project of that shape, consider turning the option off.
+- **Time.** The check is the server's and is paid by the next request: about 5 ms for every thousand files it has loaded. Measured on GitHub's Linux runners, a lookup that takes 1 ms without the check took 3 to 12 ms in two real repositories of a few hundred source files, 25 to 30 ms with 5,000 files and around 100 ms with 20,000; tsrs is somewhat slower. The errors after an edit arrive later by about as much. On a slow mount, such as a host directory shared into a container, expect several times that. Messages within a fifth of a second of each other share one check.
+- **A tsconfig that includes everything from the repository's own directory**, as one without `include` does, makes the check about twice as expensive.
 - **New files.** A file created where an import had already failed to find it is picked up only with such a tsconfig. Otherwise the import stays unresolved until Claude opens the new file.
 - **A changed `tsconfig.json`**, for example after switching branches, is not noticed.
 - **Files outside the repository** that the program uses, such as a package linked in from elsewhere, are not checked.
