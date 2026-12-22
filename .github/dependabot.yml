@@ -19,12 +19,11 @@ updates:
         update-types: ["version-update:semver-major"]
 
   # The aliased fixture is left out: Dependabot skips npm: aliases in version updates.
-  # The tsrs fixture is too: every tsrs version is a semver prerelease (7.1.0-rc.5),
-  # and Dependabot reports no update between them; the typescript-next workflow tests tsrs@latest instead.
   - package-ecosystem: npm
     directories:
       - /test/fixtures/ts7
       - /test/fixtures/ts6
+      - /test/fixtures/tsrs
     schedule:
       interval: weekly
     commit-message:

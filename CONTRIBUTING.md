@@ -28,7 +28,7 @@ claude --plugin-dir /path/to/typescript-native-lsp --settings '{"enabledPlugins"
 
 CI runs the same tests on Linux, macOS and Windows with Node 22, 24 and 26, and validates both manifests. Every Monday it also runs them with the TypeScript 7 fixture on `typescript@next` and the tsrs fixture on the latest tsrs; a failure there is advance notice of a change in one of those servers, not a broken build.
 
-Dependabot keeps the actions, the dev dependencies and the `ts7` and `ts6` fixtures current, staying within each fixture's TypeScript major. It skips `npm:` aliases, so the `aliased` fixture is bumped by hand, and it does not move between tsrs versions, which are all semver prereleases, so the `tsrs` fixture is bumped by hand too, once the weekly run against the latest tsrs passes.
+Dependabot keeps the actions, the dev dependencies and the `ts7`, `ts6` and `tsrs` fixtures current, staying within the TypeScript major of the `ts7` and `ts6` fixtures. It skips `npm:` aliases, so the `aliased` fixture is bumped by hand.
 
 ## Where things live
 
