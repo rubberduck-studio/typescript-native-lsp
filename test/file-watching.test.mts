@@ -15,7 +15,7 @@ import { fileWatching } from '../scripts/file-watching.mts';
 import type { Message } from '../scripts/protocol.mts';
 import type { ProxyContext } from '../scripts/proxy.mts';
 import { hoverText, startSession } from './helpers/lsp-session.mts';
-import { engineEnv, fixtureVersion, isAtLeast, missingFixture, sourcePath, tempProject, writeSource } from './helpers/project.mts';
+import { engineEnv, fakeServerProject, fixtureVersion, isAtLeast, missingFixture, sourcePath, tempProject, writeSource } from './helpers/project.mts';
 
 const unwatched = ('darwin' === process.platform || 'win32' === process.platform) && 'TypeScript watches files itself on this platform';
 const tempDirs: string[] = [];
@@ -189,15 +189,12 @@ for (const engine of ['ts7', 'tsrs']) {
 	});
 }
 
-test('on a TypeScript older than 7.1 file watching stays off, with a line in the log saying so', { skip: unwatched || missingFixture('ts7') || (isAtLeast(fixtureVersion('ts7'), 7, 1) && 'the ts7 fixture is on 7.1 or newer') }, async () => {
-	const root = tempProject('ts7', { 'a.ts': 'export const a = 1;\n' });
-	const file = sourcePath(root, 'a.ts');
-	const session = startSession(root);
+test('on a TypeScript older than 7.1 file watching stays off, with a line in the log saying so', { skip: unwatched }, async () => {
+	const { root, env } = fakeServerProject('fake-server.mjs');
+	const session = startSession(root, { env });
 	try {
 		await session.initialize();
-		session.openFile(file);
-		assert.match(await hoverText(session, file, 0, 13), /a: 1\b/);
-		assert.match(session.stderr, /file watching needs TypeScript 7\.1 or newer, not 7\.0\./);
+		assert.match(session.stderr, /file watching needs TypeScript 7\.1 or newer, not 7\.0\.2/);
 		assert.doesNotMatch(session.stderr, /file watching on/);
 	} finally {
 		await session.close();
